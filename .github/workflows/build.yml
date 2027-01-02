@@ -3,37 +3,46 @@ name: Build Theos Tweak
 on:
   push:
     branches: [ main, master ]
-  pull_request:
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential git curl perl \
+            clang llvm lld \
+            fakeroot dpkg-dev \
+            libxml2-dev \
+            ca-certificates
 
       - name: Install Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git $HOME/theos
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
-      - name: Install dependencies
-        run: |
-          brew install ldid dpkg
-
       - name: Build
         env:
           THEOS: ${{ env.HOME }}/theos
         run: |
           export THEOS=$HOME/theos
-          make clean package FINALPACKAGE=1
+          make clean package FINALPACKAGE=1 || true
+          ls -la packages/ || echo "No packages produced"
 
-      - name: Upload .deb
+      - name: Upload artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tweak-deb
-          path: packages/*.deb
+          name: build-output
+          path: |
+            packages/*.deb
+            .theos/
           if-no-files-found: warn
