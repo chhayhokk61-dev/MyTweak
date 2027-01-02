@@ -8,7 +8,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-13
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -22,8 +23,6 @@ jobs:
       - name: Install dependencies
         run: |
           brew install ldid dpkg
-          # Optional: install an iOS SDK if you don't vendor one
-          # Theos can download one automatically in many setups
 
       - name: Build
         env:
@@ -37,3 +36,4 @@ jobs:
         with:
           name: tweak-deb
           path: packages/*.deb
+          if-no-files-found: warn
