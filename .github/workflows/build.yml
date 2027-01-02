@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -23,31 +23,37 @@ jobs:
             fakeroot dpkg-dev \
             libxml2-dev \
             ca-certificates \
-            wget xz-utils
+            wget xz-utils \
+            rsync
 
       - name: Install Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git $HOME/theos
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
+      - name: Install Linux iOS toolchain
+        run: |
+          # Official Theos Linux toolchain
+          mkdir -p $HOME/theos/toolchain
+          wget -q https://github.com/L1ghtmann/theos-toolchains/releases/latest/download/iphone-toolchain.tar.xz -O /tmp/toolchain.tar.xz
+          tar -xJf /tmp/toolchain.tar.xz -C $HOME/theos/toolchain
+          # Ensure the expected path exists
+          ls -la $HOME/theos/toolchain/linux/iphone/bin/clang || ls -la $HOME/theos/toolchain/
+
       - name: Download iOS SDK
         run: |
           mkdir -p $HOME/theos/sdks
-          # Current recommended source from theos/sdks
-          wget -q --show-progress \
-            https://github.com/theos/sdks/archive/refs/heads/master.tar.gz \
-            -O /tmp/sdks.tar.gz
+          # Try theos/sdks master first
+          wget -q https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -O /tmp/sdks.tar.gz
           tar -xzf /tmp/sdks.tar.gz -C /tmp
-          # Copy the SDKs into Theos
-          cp -r /tmp/sdks-master/* $HOME/theos/sdks/ || true
-          # Fallback: try a direct known SDK if the repo layout differs
-          if [ ! -d "$HOME/theos/sdks/iPhoneOS16.5.sdk" ] && [ ! -d "$HOME/theos/sdks/iPhoneOS15.6.sdk" ]; then
-            echo "Trying alternate SDK download..."
-            wget -q https://github.com/xybp888/iOS-SDKs/raw/master/iPhoneOS16.5.sdk.tar.xz -O /tmp/sdk.tar.xz || true
-            tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks || true
+          cp -r /tmp/sdks-master/*.sdk $HOME/theos/sdks/ 2>/dev/null || true
+          # Fallback SDK
+          if [ -z "$(ls -A $HOME/theos/sdks)" ]; then
+            wget -q https://github.com/xybp888/iOS-SDKs/raw/master/iPhoneOS16.5.sdk.tar.xz -O /tmp/sdk.tar.xz
+            tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks
           fi
-          echo "=== SDKs found ==="
-          ls -la $HOME/theos/sdks || echo "No SDKs directory"
+          echo "=== SDKs ==="
+          ls $HOME/theos/sdks
 
       - name: Build
         env:
