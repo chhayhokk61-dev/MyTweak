@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Checkout
@@ -22,27 +22,32 @@ jobs:
             clang llvm lld \
             fakeroot dpkg-dev \
             libxml2-dev \
-            ca-certificates
+            ca-certificates \
+            wget unzip
 
       - name: Install Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git $HOME/theos
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
+      - name: Download iOS SDK
+        run: |
+          mkdir -p $HOME/theos/sdks
+          # iOS 16.5 SDK (widely used with Theos)
+          wget -q https://github.com/theos/sdks/releases/download/v0.0.2/iPhoneOS16.5.sdk.tar.xz -O /tmp/sdk.tar.xz
+          tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks
+          ls -la $HOME/theos/sdks
+
       - name: Build
         env:
           THEOS: ${{ env.HOME }}/theos
         run: |
           export THEOS=$HOME/theos
-          make clean package FINALPACKAGE=1 || true
-          ls -la packages/ || echo "No packages produced"
+          make clean package FINALPACKAGE=1
 
-      - name: Upload artifact
-        if: always()
+      - name: Upload .deb
         uses: actions/upload-artifact@v4
         with:
-          name: build-output
-          path: |
-            packages/*.deb
-            .theos/
-          if-no-files-found: warn
+          name: tweak-deb
+          path: packages/*.deb
+          if-no-files-found: error
