@@ -23,7 +23,19 @@ jobs:
             fakeroot dpkg-dev \
             libxml2-dev \
             ca-certificates \
-            wget xz-utils rsync lzip
+            wget xz-utils rsync lzip \
+            libtinfo5 libncurses5 || true
+
+      - name: Fix libtinfo if needed
+        run: |
+          if ! ldconfig -p | grep -q libtinfo.so.5; then
+            TINFO6=$(find /usr /lib -name 'libtinfo.so.6' 2>/dev/null | head -1)
+            if [ -n "$TINFO6" ]; then
+              sudo ln -sf "$TINFO6" /usr/lib/x86_64-linux-gnu/libtinfo.so.5
+              echo "Created symlink for libtinfo.so.5"
+            fi
+          fi
+          ldconfig -p | grep tinfo || true
 
       - name: Install Theos
         run: |
@@ -60,8 +72,8 @@ jobs:
             fi
           done
           echo "=== clang check ==="
-          find $HOME/theos/toolchain -name clang -type f 2>/dev/null | head -10
-          ls -la $HOME/theos/toolchain/linux/iphone/bin/clang 2>/dev/null || echo "WARNING: clang not at expected path"
+          find $HOME/theos/toolchain -name clang -type f 2>/dev/null | head -5
+          ls -la $HOME/theos/toolchain/linux/iphone/bin/clang 2>/dev/null || echo "WARNING: clang missing"
 
       - name: Download iOS SDK
         run: |
@@ -74,7 +86,7 @@ jobs:
             tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks 2>/dev/null || true
           fi
           echo "=== SDKs ==="
-          ls -la $HOME/theos/sdks || echo "No SDKs found"
+          ls -la $HOME/theos/sdks || echo "No SDKs"
 
       - name: Build
         env:
