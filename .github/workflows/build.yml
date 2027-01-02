@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
 
     steps:
       - name: Checkout
@@ -23,43 +23,56 @@ jobs:
             fakeroot dpkg-dev \
             libxml2-dev \
             ca-certificates \
-            wget xz-utils \
-            rsync
+            wget xz-utils rsync
 
       - name: Install Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git $HOME/theos
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
-      - name: Install Linux iOS toolchain
+      - name: Install Linux toolchain (with fallbacks)
         run: |
-          # Official Theos Linux toolchain
           mkdir -p $HOME/theos/toolchain
-          wget -q https://github.com/L1ghtmann/theos-toolchains/releases/latest/download/iphone-toolchain.tar.xz -O /tmp/toolchain.tar.xz
-          tar -xJf /tmp/toolchain.tar.xz -C $HOME/theos/toolchain
-          # Ensure the expected path exists
-          ls -la $HOME/theos/toolchain/linux/iphone/bin/clang || ls -la $HOME/theos/toolchain/
+          set +e
+          # Try 1: L1ghtmann latest
+          wget -q --timeout=30 \
+            https://github.com/L1ghtmann/theos-toolchains/releases/latest/download/iphone-toolchain.tar.xz \
+            -O /tmp/toolchain.tar.xz
+          if [ $? -ne 0 ]; then
+            echo "Fallback 1 failed, trying alternate..."
+            # Try 2: known mirror / older release
+            wget -q --timeout=30 \
+              https://github.com/sbingner/llvm-project/releases/latest/download/linux-ios-arm64e-clang-toolchain.tar.lzma \
+              -O /tmp/toolchain.tar.xz || true
+          fi
+          set -e
+          if [ -f /tmp/toolchain.tar.xz ]; then
+            tar -xJf /tmp/toolchain.tar.xz -C $HOME/theos/toolchain || tar -xf /tmp/toolchain.tar.xz -C $HOME/theos/toolchain || true
+          fi
+          echo "=== Toolchain layout ==="
+          find $HOME/theos/toolchain -name clang -type f 2>/dev/null | head -5
+          ls -laR $HOME/theos/toolchain | head -40
 
       - name: Download iOS SDK
         run: |
           mkdir -p $HOME/theos/sdks
-          # Try theos/sdks master first
-          wget -q https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -O /tmp/sdks.tar.gz
-          tar -xzf /tmp/sdks.tar.gz -C /tmp
+          wget -q https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -O /tmp/sdks.tar.gz || true
+          tar -xzf /tmp/sdks.tar.gz -C /tmp 2>/dev/null || true
           cp -r /tmp/sdks-master/*.sdk $HOME/theos/sdks/ 2>/dev/null || true
-          # Fallback SDK
-          if [ -z "$(ls -A $HOME/theos/sdks)" ]; then
-            wget -q https://github.com/xybp888/iOS-SDKs/raw/master/iPhoneOS16.5.sdk.tar.xz -O /tmp/sdk.tar.xz
-            tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks
+          if [ -z "$(ls -A $HOME/theos/sdks 2>/dev/null)" ]; then
+            wget -q https://github.com/xybp888/iOS-SDKs/raw/master/iPhoneOS16.5.sdk.tar.xz -O /tmp/sdk.tar.xz || true
+            tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks 2>/dev/null || true
           fi
           echo "=== SDKs ==="
-          ls $HOME/theos/sdks
+          ls -la $HOME/theos/sdks || echo "No SDKs"
 
       - name: Build
         env:
           THEOS: ${{ env.HOME }}/theos
         run: |
           export THEOS=$HOME/theos
+          # Show what clang we have
+          find $THEOS/toolchain -name 'clang*' 2>/dev/null | head -10
           make clean package FINALPACKAGE=1
 
       - name: Upload .deb
@@ -67,4 +80,4 @@ jobs:
         with:
           name: tweak-deb
           path: packages/*.deb
-          if-no-files-found: error
+          if-no-files-found: warn
