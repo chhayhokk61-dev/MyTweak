@@ -21,21 +21,30 @@ jobs:
             build-essential git curl perl \
             clang llvm lld \
             fakeroot dpkg-dev \
-            libxml2-dev \
+            libxml2-dev libxml2 \
             ca-certificates \
             wget xz-utils rsync lzip \
-            libtinfo5 libncurses5 || true
+            || true
 
-      - name: Fix libtinfo if needed
+      - name: Fix old shared libraries for toolchain
         run: |
+          # libtinfo.so.5
           if ! ldconfig -p | grep -q libtinfo.so.5; then
             TINFO6=$(find /usr /lib -name 'libtinfo.so.6' 2>/dev/null | head -1)
             if [ -n "$TINFO6" ]; then
               sudo ln -sf "$TINFO6" /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-              echo "Created symlink for libtinfo.so.5"
+              echo "Symlinked libtinfo.so.5"
             fi
           fi
-          ldconfig -p | grep tinfo || true
+          # libxml2.so.2
+          if ! ldconfig -p | grep -q libxml2.so.2; then
+            XML=$(find /usr /lib -name 'libxml2.so*' 2>/dev/null | head -1)
+            if [ -n "$XML" ]; then
+              sudo ln -sf "$XML" /usr/lib/x86_64-linux-gnu/libxml2.so.2
+              echo "Symlinked libxml2.so.2 -> $XML"
+            fi
+          fi
+          ldconfig -p | grep -E 'tinfo|xml2' || true
 
       - name: Install Theos
         run: |
@@ -46,11 +55,11 @@ jobs:
         run: |
           mkdir -p $HOME/theos/toolchain
           set +e
-          wget -q --timeout=60 \
+          wget -q --timeout=90 \
             https://github.com/sbingner/llvm-project/releases/latest/download/linux-ios-arm64e-clang-toolchain.tar.lzma \
             -O /tmp/toolchain.tar.lzma
           if [ $? -ne 0 ]; then
-            wget -q --timeout=60 \
+            wget -q --timeout=90 \
               https://github.com/L1ghtmann/theos-toolchains/releases/latest/download/iphone-toolchain.tar.xz \
               -O /tmp/toolchain.tar.xz
           fi
@@ -71,9 +80,7 @@ jobs:
               break
             fi
           done
-          echo "=== clang check ==="
-          find $HOME/theos/toolchain -name clang -type f 2>/dev/null | head -5
-          ls -la $HOME/theos/toolchain/linux/iphone/bin/clang 2>/dev/null || echo "WARNING: clang missing"
+          ls -la $HOME/theos/toolchain/linux/iphone/bin/clang 2>/dev/null || echo "clang missing"
 
       - name: Download iOS SDK
         run: |
@@ -85,8 +92,7 @@ jobs:
             wget -q https://github.com/xybp888/iOS-SDKs/raw/master/iPhoneOS16.5.sdk.tar.xz -O /tmp/sdk.tar.xz || true
             tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks 2>/dev/null || true
           fi
-          echo "=== SDKs ==="
-          ls -la $HOME/theos/sdks || echo "No SDKs"
+          ls $HOME/theos/sdks
 
       - name: Build
         env:
