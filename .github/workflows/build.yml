@@ -7,92 +7,21 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
+    runs-on: macos-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Install packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential git curl perl \
-            clang llvm lld \
-            fakeroot dpkg-dev \
-            libxml2-dev libxml2 \
-            ca-certificates \
-            wget xz-utils rsync lzip \
-            || true
-
-      - name: Fix old shared libraries for toolchain
-        run: |
-          # libtinfo.so.5
-          if ! ldconfig -p | grep -q libtinfo.so.5; then
-            TINFO6=$(find /usr /lib -name 'libtinfo.so.6' 2>/dev/null | head -1)
-            if [ -n "$TINFO6" ]; then
-              sudo ln -sf "$TINFO6" /usr/lib/x86_64-linux-gnu/libtinfo.so.5
-              echo "Symlinked libtinfo.so.5"
-            fi
-          fi
-          # libxml2.so.2
-          if ! ldconfig -p | grep -q libxml2.so.2; then
-            XML=$(find /usr /lib -name 'libxml2.so*' 2>/dev/null | head -1)
-            if [ -n "$XML" ]; then
-              sudo ln -sf "$XML" /usr/lib/x86_64-linux-gnu/libxml2.so.2
-              echo "Symlinked libxml2.so.2 -> $XML"
-            fi
-          fi
-          ldconfig -p | grep -E 'tinfo|xml2' || true
 
       - name: Install Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git $HOME/theos
           echo "$HOME/theos/bin" >> $GITHUB_PATH
 
-      - name: Install Linux toolchain
+      - name: Install dependencies
         run: |
-          mkdir -p $HOME/theos/toolchain
-          set +e
-          wget -q --timeout=90 \
-            https://github.com/sbingner/llvm-project/releases/latest/download/linux-ios-arm64e-clang-toolchain.tar.lzma \
-            -O /tmp/toolchain.tar.lzma
-          if [ $? -ne 0 ]; then
-            wget -q --timeout=90 \
-              https://github.com/L1ghtmann/theos-toolchains/releases/latest/download/iphone-toolchain.tar.xz \
-              -O /tmp/toolchain.tar.xz
-          fi
-          set -e
-          if [ -f /tmp/toolchain.tar.xz ]; then
-            tar -xJf /tmp/toolchain.tar.xz -C $HOME/theos/toolchain
-          elif [ -f /tmp/toolchain.tar.lzma ]; then
-            tar --lzip -xf /tmp/toolchain.tar.lzma -C $HOME/theos/toolchain || tar -xf /tmp/toolchain.tar.lzma -C $HOME/theos/toolchain
-          fi
-
-      - name: Fix toolchain path
-        run: |
-          mkdir -p $HOME/theos/toolchain/linux
-          for d in ios-arm64e-clang-toolchain iphone linux-ios-arm64e-clang-toolchain; do
-            if [ -d "$HOME/theos/toolchain/$d" ]; then
-              ln -sfn "$HOME/theos/toolchain/$d" "$HOME/theos/toolchain/linux/iphone"
-              echo "Linked $d -> linux/iphone"
-              break
-            fi
-          done
-          ls -la $HOME/theos/toolchain/linux/iphone/bin/clang 2>/dev/null || echo "clang missing"
-
-      - name: Download iOS SDK
-        run: |
-          mkdir -p $HOME/theos/sdks
-          wget -q https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -O /tmp/sdks.tar.gz || true
-          tar -xzf /tmp/sdks.tar.gz -C /tmp 2>/dev/null || true
-          cp -r /tmp/sdks-master/*.sdk $HOME/theos/sdks/ 2>/dev/null || true
-          if [ -z "$(ls -A $HOME/theos/sdks 2>/dev/null)" ]; then
-            wget -q https://github.com/xybp888/iOS-SDKs/raw/master/iPhoneOS16.5.sdk.tar.xz -O /tmp/sdk.tar.xz || true
-            tar -xJf /tmp/sdk.tar.xz -C $HOME/theos/sdks 2>/dev/null || true
-          fi
-          ls $HOME/theos/sdks
+          brew install ldid dpkg
 
       - name: Build
         env:
