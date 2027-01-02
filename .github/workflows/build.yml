@@ -1,0 +1,39 @@
+name: Build Theos Tweak
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
+
+      - name: Install dependencies
+        run: |
+          brew install ldid dpkg
+          # Optional: install an iOS SDK if you don't vendor one
+          # Theos can download one automatically in many setups
+
+      - name: Build
+        env:
+          THEOS: ${{ env.HOME }}/theos
+        run: |
+          export THEOS=$HOME/theos
+          make clean package FINALPACKAGE=1
+
+      - name: Upload .deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: tweak-deb
+          path: packages/*.deb
